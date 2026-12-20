@@ -1,5 +1,8 @@
 # AgroQuote AI — Comparador Inteligente de Licitaciones y Presupuestos de Insumos
 
+[![CI](https://github.com/EmilianoZarza/agroquote-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/EmilianoZarza/agroquote-ai/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-violet.svg)](LICENSE)
+
 **AgroQuote AI** es un tablero ejecutivo impulsado por Inteligencia Artificial diseñado para empresas agropecuarias, administradores de campos e ingenieros agrónomos. Audita, normaliza y compara en segundos hasta 3 cotizaciones desordenadas de insumos agrícolas (herbicidas, fungicidas, semillas, fertilizantes) recibidas por WhatsApp, correo electrónico o texto de PDF.
 
 ---
@@ -74,3 +77,14 @@ Abrí [http://localhost:3000](http://localhost:3000) en tu navegador. Podés hac
 npm run build
 npm start
 ```
+
+
+---
+
+## Tests
+
+```bash
+npm test
+```
+
+Incluye tests unitarios con **Vitest** sobre la validación de solicitudes de comparación (mínimo de cotizaciones, tipo de cambio, tasa de referencia) y el formateo de bloques de proveedores para el prompt.

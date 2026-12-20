@@ -1,5 +1,9 @@
 import { GoogleGenAI } from '@google/genai';
 import { NextResponse } from 'next/server';
+import {
+  formatQuotesForPrompt,
+  validateCompareRequest,
+} from '@/lib/validation';
 import type { CompareRequest, CompareResult } from '@/types/agroquote';
 
 const COMPARE_RESPONSE_SCHEMA = {
@@ -215,43 +219,13 @@ export async function POST(request: Request) {
     }
 
     const body = (await request.json()) as Partial<CompareRequest>;
-    const quotes = (body.quotes ?? []).filter(
-      (q) => q && typeof q.rawText === 'string' && q.rawText.trim().length > 0
-    );
-
-    if (quotes.length < 2) {
-      return NextResponse.json(
-        {
-          error:
-            'Ingresá al menos 2 cotizaciones con contenido para realizar la comparativa.',
-        },
-        { status: 400 }
-      );
+    const validation = validateCompareRequest(body);
+    if (!validation.ok) {
+      return NextResponse.json({ error: validation.error }, { status: 400 });
     }
 
-    const exchangeRate = Number(body.exchangeRate);
-    const monthlyInterestRate = Number(body.monthlyInterestRate);
-
-    if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) {
-      return NextResponse.json(
-        { error: 'El tipo de cambio debe ser un número mayor a 0.' },
-        { status: 400 }
-      );
-    }
-
-    if (!Number.isFinite(monthlyInterestRate) || monthlyInterestRate < 0) {
-      return NextResponse.json(
-        { error: 'La tasa mensual de referencia debe ser mayor o igual a 0.' },
-        { status: 400 }
-      );
-    }
-
-    const formattedQuotes = quotes
-      .map(
-        (q) =>
-          `=== PROVEEDOR ${q.id}: ${q.supplierName.trim() || `Proveedor ${q.id}`} ===\n${q.rawText.trim()}`
-      )
-      .join('\n\n');
+    const { quotes, exchangeRate, monthlyInterestRate } = validation;
+    const formattedQuotes = formatQuotesForPrompt(quotes);
 
     const prompt = `PARÁMETROS FINANCIEROS DE REFERENCIA:
 - Tipo de cambio actual: ${exchangeRate} ARS / USD
