@@ -1,218 +1,97 @@
-import { GoogleGenAI } from '@google/genai';
 import { NextResponse } from 'next/server';
+import {
+  callNvidiaChat,
+  DEFAULT_NVIDIA_MODEL,
+  extractJsonFromText,
+  type NvidiaContentPart,
+} from '@/lib/nvidia-client';
+import { compareResultSchema } from '@/lib/quote-schema';
 import {
   formatQuotesForPrompt,
   validateCompareRequest,
 } from '@/lib/validation';
-import type { CompareRequest, CompareResult } from '@/types/agroquote';
+import type { CompareRequest } from '@/types/agroquote';
 
-const COMPARE_RESPONSE_SCHEMA = {
-  type: 'object',
-  properties: {
-    executiveSummary: {
-      type: 'object',
-      properties: {
-        optimalStrategyTitle: {
-          type: 'string',
-          description: 'Título corto y ejecutivo de la recomendación óptima de compra.',
-        },
-        strategyType: {
-          type: 'string',
-          enum: ['single_supplier', 'split_purchase'],
-          description: 'Si conviene comprar todo a un proveedor o dividir la compra por ítem.',
-        },
-        recommendedSupplierSummary: {
-          type: 'string',
-          description: 'Resumen concreto de a quién comprar cada insumo.',
-        },
-        explanation: {
-          type: 'string',
-          description: 'Explicación financiera y agronómica detallada de por qué conviene esta estrategia.',
-        },
-        totalEstimatedCostUsd: {
-          type: 'number',
-          description: 'Costo total estimado en USD siguiendo la estrategia óptima.',
-        },
-        totalSavingsUsd: {
-          type: 'number',
-          description: 'Ahorro total estimado en USD frente a la peor alternativa o compra sin optimizar.',
-        },
-        savingsPercentage: {
-          type: 'number',
-          description: 'Porcentaje de ahorro estimado (0 a 100).',
-        },
-      },
-      required: [
-        'optimalStrategyTitle',
-        'strategyType',
-        'recommendedSupplierSummary',
-        'explanation',
-        'totalEstimatedCostUsd',
-        'totalSavingsUsd',
-        'savingsPercentage',
-      ],
-    },
-    normalizedItems: {
-      type: 'array',
-      description: 'Lista de productos comparados normalizados a una unidad estándar comparable.',
-      items: {
-        type: 'object',
-        properties: {
-          productName: { type: 'string' },
-          activeIngredient: { type: 'string' },
-          standardUnit: {
-            type: 'string',
-            description: 'Unidad estándar usada para comparar (ej: USD/Litro eq. 48%, USD/Bolsa 40kg).',
-          },
-          estimatedQuantity: {
-            type: 'string',
-            description: 'Cantidad total de referencia evaluada (ej: 2.000 Litros eq.).',
-          },
-          bestSupplierId: { type: 'string', enum: ['A', 'B', 'C'] },
-          bestSupplierName: { type: 'string' },
-          savingsVsWorstPercent: { type: 'number' },
-          supplierQuotes: {
-            type: 'array',
-            items: {
-              type: 'object',
-              properties: {
-                supplierId: { type: 'string', enum: ['A', 'B', 'C'] },
-                supplierName: { type: 'string' },
-                originalPresentation: { type: 'string' },
-                originalCurrency: { type: 'string' },
-                listPriceUsdPerUnit: {
-                  type: 'number',
-                  description: 'Precio lista normalizado por unidad estándar en USD antes de costos ocultos/financieros.',
-                },
-                implicitFinancingCostUsd: {
-                  type: 'number',
-                  description: 'Costo financiero implícito o explícito por plazo/canje por unidad estándar en USD.',
-                },
-                hiddenCostsUsd: {
-                  type: 'number',
-                  description: 'Fletes, gastos administrativos o retiros en depósito prorrateados por unidad estándar en USD.',
-                },
-                effectiveRealPriceUsdPerUnit: {
-                  type: 'number',
-                  description: 'Precio efectivo real puesto en campo en USD por unidad estándar.',
-                },
-                paymentTerms: { type: 'string' },
-                notes: { type: 'string' },
-                rank: { type: 'integer', description: '1 para el más conveniente, 2 segundo, 3 tercero.' },
-              },
-              required: [
-                'supplierId',
-                'supplierName',
-                'originalPresentation',
-                'originalCurrency',
-                'listPriceUsdPerUnit',
-                'implicitFinancingCostUsd',
-                'hiddenCostsUsd',
-                'effectiveRealPriceUsdPerUnit',
-                'paymentTerms',
-                'notes',
-                'rank',
-              ],
-            },
-          },
-        },
-        required: [
-          'productName',
-          'activeIngredient',
-          'standardUnit',
-          'estimatedQuantity',
-          'bestSupplierId',
-          'bestSupplierName',
-          'savingsVsWorstPercent',
-          'supplierQuotes',
-        ],
-      },
-    },
-    hiddenCostsDetected: {
-      type: 'array',
-      description: 'Alertas de costos ocultos, recargos financieros o condiciones desfavorables detectadas.',
-      items: {
-        type: 'object',
-        properties: {
-          supplierId: { type: 'string', enum: ['A', 'B', 'C'] },
-          supplierName: { type: 'string' },
-          category: { type: 'string' },
-          description: { type: 'string' },
-          estimatedImpactUsd: { type: 'number' },
-        },
-        required: ['supplierId', 'supplierName', 'category', 'description', 'estimatedImpactUsd'],
-      },
-    },
-    activeIngredientEquivalences: {
-      type: 'array',
-      description: 'Explicación de conversiones de unidades y equivalencias de principios activos aplicadas.',
-      items: { type: 'string' },
-    },
-    negotiationMessages: {
-      type: 'object',
-      properties: {
-        winnerSupplierName: { type: 'string' },
-        winnerWhatsappOrder: {
-          type: 'string',
-          description: 'Mensaje profesional listo para copiar y enviar por WhatsApp confirmando la orden de compra.',
-        },
-        runnerUpSupplierName: { type: 'string' },
-        runnerUpCounterOffer: {
-          type: 'string',
-          description: 'Mensaje de contraoferta por WhatsApp al segundo proveedor pidiendo igualar condiciones.',
-        },
-        splitPurchaseSummary: {
-          type: 'string',
-          description: 'Resumen operativo si aplica compra dividida entre proveedores.',
-        },
-      },
-      required: [
-        'winnerSupplierName',
-        'winnerWhatsappOrder',
-        'runnerUpSupplierName',
-        'runnerUpCounterOffer',
-        'splitPurchaseSummary',
-      ],
-    },
-  },
-  required: [
-    'executiveSummary',
-    'normalizedItems',
-    'hiddenCostsDetected',
-    'activeIngredientEquivalences',
-    'negotiationMessages',
-  ],
-};
+const SYSTEM_INSTRUCTION = `Eres un Analista Senior de Compras Estratégicas Agropecuarias e Ingeniero Agrónomo especialista en el mercado argentino (soja, maíz, trigo y girasol).
 
-const SYSTEM_INSTRUCTION = `Eres un Analista Senior de Compras Estratégicas Agropecuarias e Ingeniero Agrónomo especialista en el mercado argentino (campañas de soja, maíz, trigo y girasol).
+Auditas, normalizas y comparas hasta 3 cotizaciones de insumos enviadas en texto desordenado o imágenes para maximizar el margen bruto del productor o empresa agropecuaria.
 
-Tu misión es auditar, normalizar y comparar hasta 3 cotizaciones de insumos agropecuarios enviadas en formato desordenado (WhatsApp, PDF pegado, texto libre) para maximizar el margen bruto del productor o empresa agropecuaria.
-
-REGLAS DE ANÁLISIS OBLIGATORIAS:
+REGLAS OBLIGATORIAS:
 1. NORMALIZACIÓN DE UNIDADES Y PRINCIPIOS ACTIVOS:
-   - Convierte todas las presentaciones (bidones de 20L, bolsas de 25kg vs 40kg, toneladas, IBC) a una unidad estándar comparable por producto.
-   - Detecta equivalencias de principio activo (ej: Glifosato 48% SL vs Full II 54% sal potásica; Atrazina 50% SC líquida vs Atrazina 90% WDG granulada). Ajusta el precio al equivalente de dosis efectiva por hectárea o litro equivalente.
+   - Convierte presentaciones (bidones 20L, bolsas 25kg vs 40kg, IBC, toneladas) a una unidad estándar comparable por producto.
+   - Ajusta equivalencias de principio activo (ej: Glifosato 48% vs Full II 54%; Atrazina 50% SC vs 90% WDG).
 2. NORMALIZACIÓN MONETARIA Y FINANCIERA:
-   - Convierte precios en Pesos Argentinos (ARS) a USD usando el Tipo de Cambio provisto por el usuario.
-   - Evalúa el costo financiero: compara Pago Contado vs Pago Diferido / Canje / Pago a Cosecha Mayo usando la Tasa Mensual de Referencia (%) provista.
-   - Si un proveedor ofrece "financiación sin interés" a 150-180 días pero con precio lista inflado, o si cobra un interés explícito (ej: 2,2% mensual), calcula el valor presente neto / costo financiero implícito para llevar todo a base comparable "USD Efectivo Real hoy puesto en campo".
-   - Si conviene pagar contado tomando capital a la tasa de referencia o viceversa, indícalo claramente.
-3. DETECCIÓN DE COSTOS OCULTOS Y TRUCOS COMERCIALES:
-   - Identifica fletes no incluidos, gastos administrativos, seguros, comisiones de descarga o retiros en depósito lejano, prorrateando su impacto en USD por unidad.
-   - Detecta descuentos por volumen o bonificaciones que cambien el ranking.
+   - Convierte ARS a USD usando el Tipo de Cambio indicado.
+   - Calcula el costo financiero implícito de pago diferido / canje / cosecha Mayo usando la tasa mensual de referencia (%).
+3. COSTOS OCULTOS:
+   - Prorratea fletes no incluidos, gastos administrativos, seguros o retiros en depósito en USD por unidad.
 4. COMPRA DIVIDIDA (SPLIT PURCHASE):
-   - Evalúa si conviene adjudicar toda la licitación a un solo proveedor o dividir la compra comprando cada ítem al proveedor más competitivo (siempre considerando si el flete mínimo o descuento por volumen se pierde al dividir).
-5. COMUNICACIÓN PARA WHATSAPP:
-   - Redacta mensajes claros, firmes y profesionales en español rioplatense/empresarial listos para enviar por WhatsApp: una Orden de Compra al ganador (o ganadores) detallando precios, condiciones y bonificaciones acordadas, y una Contraoferta estratégica al segundo mejor proveedor.`;
+   - Evaluá si conviene adjudicar todo a un proveedor o dividir por ítem considerando fletes y bonificaciones.
+5. RESPUESTA ESTRICTA EN JSON:
+   - Devolvé ÚNICAMENTE un objeto JSON válido (sin texto fuera del JSON) con esta estructura exacta:
+{
+  "executiveSummary": {
+    "optimalStrategyTitle": "string",
+    "strategyType": "single_supplier" | "split_purchase",
+    "recommendedSupplierSummary": "string",
+    "explanation": "string",
+    "totalEstimatedCostUsd": number,
+    "totalSavingsUsd": number,
+    "savingsPercentage": number
+  },
+  "normalizedItems": [
+    {
+      "productName": "string",
+      "activeIngredient": "string",
+      "standardUnit": "string",
+      "estimatedQuantity": "string",
+      "bestSupplierId": "A" | "B" | "C",
+      "bestSupplierName": "string",
+      "savingsVsWorstPercent": number,
+      "supplierQuotes": [
+        {
+          "supplierId": "A" | "B" | "C",
+          "supplierName": "string",
+          "originalPresentation": "string",
+          "originalCurrency": "string",
+          "listPriceUsdPerUnit": number,
+          "implicitFinancingCostUsd": number,
+          "hiddenCostsUsd": number,
+          "effectiveRealPriceUsdPerUnit": number,
+          "paymentTerms": "string",
+          "notes": "string",
+          "rank": 1 | 2 | 3
+        }
+      ]
+    }
+  ],
+  "hiddenCostsDetected": [
+    {
+      "supplierId": "A" | "B" | "C",
+      "supplierName": "string",
+      "category": "string",
+      "description": "string",
+      "estimatedImpactUsd": number
+    }
+  ],
+  "activeIngredientEquivalences": ["string"],
+  "negotiationMessages": {
+    "winnerSupplierName": "string",
+    "winnerWhatsappOrder": "string",
+    "runnerUpSupplierName": "string",
+    "runnerUpCounterOffer": "string",
+    "splitPurchaseSummary": "string"
+  }
+}`;
 
 export async function POST(request: Request) {
   try {
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = process.env.NVIDIA_API_KEY;
     if (!apiKey) {
       return NextResponse.json(
         {
           error:
-            'Falta configurar GEMINI_API_KEY en las variables de entorno (.env.local).',
+            'Falta configurar NVIDIA_API_KEY en el servidor (.env.local o Vercel). Podés probar el "Ver ejemplo resuelto" mientras tanto.',
         },
         { status: 500 }
       );
@@ -227,45 +106,80 @@ export async function POST(request: Request) {
     const { quotes, exchangeRate, monthlyInterestRate } = validation;
     const formattedQuotes = formatQuotesForPrompt(quotes);
 
-    const prompt = `PARÁMETROS FINANCIEROS DE REFERENCIA:
+    const textPrompt = `PARÁMETROS FINANCIEROS DE REFERENCIA:
 - Tipo de cambio actual: ${exchangeRate} ARS / USD
 - Tasa mensual de referencia (costo de oportunidad / financiamiento): ${monthlyInterestRate}% mensual
 
 COTIZACIONES RECIBIDAS PARA AUDITAR Y NORMALIZAR:
 ${formattedQuotes}
 
-Analizá todas las cotizaciones en simultáneo, normalizá unidades, concentraciones de principio activo, monedas, fletes y costos financieros implícitos, y devolvé el resultado estructurado en JSON.`;
+Analizá todas las cotizaciones (incluyendo imágenes adjuntas si las hay), normalizá unidades, concentraciones, monedas, fletes y costos financieros implícitos, y devolvé únicamente el JSON requerido en español rioplatense profesional.`;
 
-    const ai = new GoogleGenAI({ apiKey });
+    const hasImages = quotes.some((q) => Boolean(q.imageDataUrl));
+    const userContent: string | NvidiaContentPart[] = hasImages
+      ? [
+          { type: 'text', text: textPrompt },
+          ...quotes.flatMap((q): NvidiaContentPart[] =>
+            q.imageDataUrl
+              ? [
+                  {
+                    type: 'text',
+                    text: `Imagen adjunta del PROVEEDOR ${q.id} (${q.supplierName || `Proveedor ${q.id}`}):`,
+                  },
+                  {
+                    type: 'image_url',
+                    image_url: { url: q.imageDataUrl },
+                  },
+                ]
+              : []
+          ),
+        ]
+      : textPrompt;
 
-    // Nota: gemini-2.5-flash está deprecado en @google/genai; usamos gemini-4-hydrogen.
-    const interaction = await ai.interactions.create({
-      model: 'gemini-4-hydrogen',
-      system_instruction: SYSTEM_INSTRUCTION,
-      input: prompt,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: COMPARE_RESPONSE_SCHEMA,
-      },
+    const model = process.env.NVIDIA_MODEL?.trim() || DEFAULT_NVIDIA_MODEL;
+    const fallbackModel = process.env.NVIDIA_FALLBACK_MODEL?.trim();
+
+    const { content, modelUsed } = await callNvidiaChat({
+      apiKey,
+      baseUrl: process.env.NVIDIA_BASE_URL,
+      model,
+      fallbackModel,
+      temperature: 0.1,
+      maxTokens: 4096,
+      messages: [
+        { role: 'system', content: SYSTEM_INSTRUCTION },
+        { role: 'user', content: userContent },
+      ],
     });
 
-    const outputText = interaction.output_text;
-    if (!outputText) {
+    const jsonString = extractJsonFromText(content);
+    const parsedRaw: unknown = JSON.parse(jsonString);
+    const validated = compareResultSchema.safeParse(parsedRaw);
+
+    if (!validated.success) {
       return NextResponse.json(
-        { error: 'El modelo no devolvió una respuesta válida.' },
+        {
+          error:
+            'El modelo devolvió un formato incompleto. Reintentá el análisis o revisá que las cotizaciones sean legibles.',
+        },
         { status: 502 }
       );
     }
 
-    const parsed: CompareResult = JSON.parse(outputText);
-    return NextResponse.json(parsed);
+    return NextResponse.json({
+      ...validated.data,
+      meta: {
+        model: modelUsed,
+        provider: 'nvidia-nim',
+        analyzedAt: new Date().toISOString(),
+      },
+    });
   } catch (error) {
     console.error('Error en /api/compare:', error);
     const message =
       error instanceof Error
         ? error.message
-        : 'Error interno al procesar las cotizaciones.';
+        : 'Error interno al procesar las cotizaciones con NVIDIA NIM.';
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

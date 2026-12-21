@@ -2,6 +2,9 @@ export interface QuoteInput {
   id: 'A' | 'B' | 'C';
   supplierName: string;
   rawText: string;
+  imageDataUrl?: string;
+  imageName?: string;
+  imageMimeType?: string;
 }
 
 export interface CompareRequest {
@@ -65,4 +68,9 @@ export interface CompareResult {
   hiddenCostsDetected: HiddenCostAlert[];
   activeIngredientEquivalences: string[];
   negotiationMessages: NegotiationMessages;
+  meta?: {
+    model: string;
+    provider: 'nvidia-nim' | 'demo';
+    analyzedAt: string;
+  };
 }
