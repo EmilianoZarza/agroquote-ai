@@ -19,6 +19,7 @@ export interface NvidiaCallOptions {
   messages: NvidiaChatMessage[];
   temperature?: number;
   maxTokens?: number;
+  enableThinking?: boolean;
   timeoutMs?: number;
   fetchFn?: typeof fetch;
 }
@@ -74,6 +75,7 @@ async function invokeSingleModel(
         messages: options.messages,
         temperature: options.temperature ?? 0.1,
         max_tokens: options.maxTokens ?? 4096,
+        chat_template_kwargs: { enable_thinking: options.enableThinking ?? false },
         stream: false,
       }),
       signal: controller.signal,
