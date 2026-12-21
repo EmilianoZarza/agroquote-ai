@@ -185,29 +185,31 @@ export default function Home() {
         {/* Financial Parameters */}
         <section className="rounded-xl border border-[#E2E5DF] bg-white p-4">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#14532D]/10 text-[#14532D]">
+            <div className="flex items-start gap-2.5 sm:items-center">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#14532D]/10 text-[#14532D]">
                 <Calculator className="h-4 w-4" strokeWidth={1.75} />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h2 className="text-sm font-bold text-[#111814]">
                   Parámetros financieros de normalización
                 </h2>
                 <p className="text-xs text-[#4B5563]">
                   Convierte ARS a USD y calcula el costo real de pagos a cosecha / canje.
-                  {fxNote && (
-                    <span className="ml-2 font-medium text-[#0F766E]">{fxNote}</span>
-                  )}
                 </p>
+                {fxNote && (
+                  <p className="mt-0.5 text-[11px] font-medium text-[#0F766E]">
+                    {fxNote}
+                  </p>
+                )}
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex shrink-0 flex-wrap items-center gap-3">
               <div className="flex items-center gap-2 rounded-lg border border-[#E2E5DF] bg-[#F7F6F1]/70 px-3 py-2">
-                <DollarSign className="h-4 w-4 text-[#14532D]" strokeWidth={1.75} />
+                <DollarSign className="h-4 w-4 shrink-0 text-[#14532D]" strokeWidth={1.75} />
                 <label
                   htmlFor="exchangeRate"
-                  className="text-xs font-semibold text-[#4B5563]"
+                  className="whitespace-nowrap text-xs font-semibold text-[#4B5563]"
                 >
                   ARS / USD:
                 </label>
@@ -224,7 +226,7 @@ export default function Home() {
                   type="button"
                   disabled={fxLoading}
                   onClick={() => void handleFetchLiveFx('oficial')}
-                  className="inline-flex items-center gap-1 rounded bg-white px-2 py-1 text-[11px] font-semibold text-[#14532D] border border-[#E2E5DF] hover:border-[#14532D]"
+                  className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[#E2E5DF] bg-white px-2 py-1 text-[11px] font-semibold text-[#14532D] hover:border-[#14532D] disabled:opacity-60"
                   title="Traer Dólar Oficial de DolarApi"
                 >
                   <RefreshCw className={`h-3 w-3 ${fxLoading ? 'animate-spin' : ''}`} />
@@ -234,18 +236,19 @@ export default function Home() {
                   type="button"
                   disabled={fxLoading}
                   onClick={() => void handleFetchLiveFx('mep')}
-                  className="rounded bg-white px-2 py-1 text-[11px] font-semibold text-[#0F766E] border border-[#E2E5DF] hover:border-[#0F766E]"
+                  className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[#E2E5DF] bg-white px-2 py-1 text-[11px] font-semibold text-[#0F766E] hover:border-[#0F766E] disabled:opacity-60"
                   title="Traer Dólar MEP de DolarApi"
                 >
+                  <RefreshCw className={`h-3 w-3 ${fxLoading ? 'animate-spin' : ''}`} />
                   MEP
                 </button>
               </div>
 
               <div className="flex items-center gap-2 rounded-lg border border-[#E2E5DF] bg-[#F7F6F1]/70 px-3 py-2">
-                <Percent className="h-4 w-4 text-[#D97706]" strokeWidth={1.75} />
+                <Percent className="h-4 w-4 shrink-0 text-[#D97706]" strokeWidth={1.75} />
                 <label
                   htmlFor="monthlyRate"
-                  className="text-xs font-semibold text-[#4B5563]"
+                  className="whitespace-nowrap text-xs font-semibold text-[#4B5563]"
                 >
                   Tasa mensual (%):
                 </label>
