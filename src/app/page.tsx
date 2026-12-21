@@ -4,8 +4,10 @@ import {
   AlertCircle,
   Calculator,
   DollarSign,
+  Eye,
   Loader2,
   Percent,
+  RefreshCw,
   Sparkles,
   Sprout,
   Trash2,
@@ -14,6 +16,8 @@ import { useState } from 'react';
 import { QuoteInputCard } from '@/components/QuoteInputCard';
 import { ResultsDashboard } from '@/components/ResultsDashboard';
 import { SAMPLE_CAMPAIGN_CONFIG, SAMPLE_QUOTES } from '@/lib/sample-data';
+import { SAMPLE_COMPARISON_RESULT } from '@/lib/sample-result';
+import { hasQuoteContent } from '@/lib/validation';
 import type { CompareResult, QuoteInput } from '@/types/agroquote';
 
 const EMPTY_QUOTES: QuoteInput[] = [
@@ -26,6 +30,8 @@ export default function Home() {
   const [quotes, setQuotes] = useState<QuoteInput[]>(EMPTY_QUOTES);
   const [exchangeRate, setExchangeRate] = useState<string>('1180');
   const [monthlyInterestRate, setMonthlyInterestRate] = useState<string>('3.5');
+  const [fxLoading, setFxLoading] = useState(false);
+  const [fxNote, setFxNote] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<CompareResult | null>(null);
@@ -38,10 +44,41 @@ export default function Home() {
     setResult(null);
   };
 
+  const handleShowInstantDemo = () => {
+    setQuotes(SAMPLE_QUOTES);
+    setExchangeRate(String(SAMPLE_CAMPAIGN_CONFIG.exchangeRate));
+    setMonthlyInterestRate(String(SAMPLE_CAMPAIGN_CONFIG.monthlyInterestRate));
+    setError(null);
+    setResult(SAMPLE_COMPARISON_RESULT);
+  };
+
   const handleReset = () => {
     setQuotes(EMPTY_QUOTES);
     setError(null);
     setResult(null);
+    setFxNote(null);
+  };
+
+  const handleFetchLiveFx = async (kind: 'oficial' | 'mep') => {
+    setFxLoading(true);
+    setFxNote(null);
+    try {
+      const res = await fetch('/api/fx');
+      if (!res.ok) throw new Error('No se pudo consultar el dólar.');
+      const data = (await res.json()) as {
+        oficial: number;
+        mep: number;
+        source: string;
+      };
+      setExchangeRate(String(kind === 'oficial' ? data.oficial : data.mep));
+      setFxNote(
+        `${kind === 'oficial' ? 'Oficial' : 'MEP'} actualizado (${data.source})`
+      );
+    } catch {
+      setFxNote('Sin conexión a DolarApi — usá valor manual.');
+    } finally {
+      setFxLoading(false);
+    }
   };
 
   const handleQuoteChange = (updated: QuoteInput) => {
@@ -52,10 +89,10 @@ export default function Home() {
 
   const handleCompare = async () => {
     setError(null);
-    const activeQuotes = quotes.filter((q) => q.rawText.trim().length > 0);
+    const activeQuotes = quotes.filter((q) => hasQuoteContent(q));
     if (activeQuotes.length < 2) {
       setError(
-        'Ingresá al menos 2 cotizaciones de proveedores para poder compararlas.'
+        'Ingresá al menos 2 cotizaciones (texto pegado o foto) para poder compararlas.'
       );
       return;
     }
@@ -90,47 +127,54 @@ export default function Home() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      {/* Top Executive Header */}
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur-md">
+    <div className="min-h-screen bg-[#F7F6F1] text-[#111814]">
+      <header className="sticky top-0 z-20 border-b border-[#E2E5DF] bg-[#F7F6F1]/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-700 text-white shadow-sm">
-              <Sprout className="h-5 w-5" />
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#14532D] text-white">
+              <Sprout className="h-5 w-5" strokeWidth={1.75} />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-lg font-extrabold tracking-tight text-slate-900">
+                <h1 className="text-lg font-bold tracking-tight text-[#111814]">
                   AgroQuote AI
                 </h1>
-                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-800">
-                  Compras Agro
+                <span className="rounded-full bg-[#16A34A]/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#15803D]">
+                  NVIDIA Super VL
                 </span>
               </div>
-              <p className="text-xs text-slate-500">
-                Comparador Inteligente de Licitaciones, Tasas Implícitas y
-                Principios Activos
+              <p className="text-xs text-[#4B5563]">
+                Comparador real de compras agro en USD efectivo puesto en campo
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={isLoading}
+              onClick={handleShowInstantDemo}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#14532D]/25 bg-white px-3 py-2 text-xs font-semibold text-[#14532D] transition-colors hover:bg-[#14532D]/5 disabled:opacity-50"
+            >
+              <Eye className="h-3.5 w-3.5" strokeWidth={1.75} />
+              Ver ejemplo resuelto
+            </button>
             <button
               type="button"
               disabled={isLoading}
               onClick={handleLoadSample}
-              className="inline-flex items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800 transition-colors hover:bg-emerald-100 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E5DF] bg-white px-3 py-2 text-xs font-semibold text-[#111814] transition-colors hover:border-[#14532D] disabled:opacity-50"
             >
-              <Sparkles className="h-3.5 w-3.5" />
-              Cargar Caso de Prueba (Campaña Soja/Maíz)
+              <Sparkles className="h-3.5 w-3.5 text-[#16A34A]" strokeWidth={1.75} />
+              Cargar 3 cotizaciones
             </button>
             <button
               type="button"
               disabled={isLoading}
               onClick={handleReset}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#E2E5DF] bg-white px-3 py-2 text-xs font-medium text-[#4B5563] transition-colors hover:text-[#DC2626] disabled:opacity-50"
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
               Limpiar
             </button>
           </div>
@@ -138,32 +182,34 @@ export default function Home() {
       </header>
 
       <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-        {/* Configuración Rápida Financiera */}
-        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        {/* Financial Parameters */}
+        <section className="rounded-xl border border-[#E2E5DF] bg-white p-4">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
-                <Calculator className="h-4 w-4" />
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#14532D]/10 text-[#14532D]">
+                <Calculator className="h-4 w-4" strokeWidth={1.75} />
               </div>
               <div>
-                <h2 className="text-sm font-bold text-slate-900">
-                  Parámetros Financieros de Normalización
+                <h2 className="text-sm font-bold text-[#111814]">
+                  Parámetros financieros de normalización
                 </h2>
-                <p className="text-xs text-slate-500">
-                  Se usan para convertir precios en pesos y calcular el costo
-                  financiero real de pagos a cosecha / canje.
+                <p className="text-xs text-[#4B5563]">
+                  Convierte ARS a USD y calcula el costo real de pagos a cosecha / canje.
+                  {fxNote && (
+                    <span className="ml-2 font-medium text-[#0F766E]">{fxNote}</span>
+                  )}
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-4">
-              <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                <DollarSign className="h-4 w-4 text-emerald-700" />
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-2 rounded-lg border border-[#E2E5DF] bg-[#F7F6F1]/70 px-3 py-2">
+                <DollarSign className="h-4 w-4 text-[#14532D]" strokeWidth={1.75} />
                 <label
                   htmlFor="exchangeRate"
-                  className="text-xs font-semibold text-slate-600"
+                  className="text-xs font-semibold text-[#4B5563]"
                 >
-                  Tipo de Cambio (ARS/USD):
+                  ARS / USD:
                 </label>
                 <input
                   id="exchangeRate"
@@ -172,17 +218,36 @@ export default function Home() {
                   step="1"
                   value={exchangeRate}
                   onChange={(e) => setExchangeRate(e.target.value)}
-                  className="w-24 rounded-md border border-slate-200 bg-white px-2 py-1 text-right font-mono text-sm font-bold text-slate-900 focus:border-emerald-500 focus:outline-none"
+                  className="w-20 rounded-md border border-[#E2E5DF] bg-white px-2 py-1 text-right font-mono text-sm font-bold tabular-nums text-[#111814] focus:border-[#14532D] focus:outline-none"
                 />
+                <button
+                  type="button"
+                  disabled={fxLoading}
+                  onClick={() => void handleFetchLiveFx('oficial')}
+                  className="inline-flex items-center gap-1 rounded bg-white px-2 py-1 text-[11px] font-semibold text-[#14532D] border border-[#E2E5DF] hover:border-[#14532D]"
+                  title="Traer Dólar Oficial de DolarApi"
+                >
+                  <RefreshCw className={`h-3 w-3 ${fxLoading ? 'animate-spin' : ''}`} />
+                  Oficial
+                </button>
+                <button
+                  type="button"
+                  disabled={fxLoading}
+                  onClick={() => void handleFetchLiveFx('mep')}
+                  className="rounded bg-white px-2 py-1 text-[11px] font-semibold text-[#0F766E] border border-[#E2E5DF] hover:border-[#0F766E]"
+                  title="Traer Dólar MEP de DolarApi"
+                >
+                  MEP
+                </button>
               </div>
 
-              <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                <Percent className="h-4 w-4 text-amber-600" />
+              <div className="flex items-center gap-2 rounded-lg border border-[#E2E5DF] bg-[#F7F6F1]/70 px-3 py-2">
+                <Percent className="h-4 w-4 text-[#D97706]" strokeWidth={1.75} />
                 <label
                   htmlFor="monthlyRate"
-                  className="text-xs font-semibold text-slate-600"
+                  className="text-xs font-semibold text-[#4B5563]"
                 >
-                  Tasa Mensual Ref. (%):
+                  Tasa mensual (%):
                 </label>
                 <input
                   id="monthlyRate"
@@ -191,14 +256,14 @@ export default function Home() {
                   step="0.1"
                   value={monthlyInterestRate}
                   onChange={(e) => setMonthlyInterestRate(e.target.value)}
-                  className="w-20 rounded-md border border-slate-200 bg-white px-2 py-1 text-right font-mono text-sm font-bold text-slate-900 focus:border-emerald-500 focus:outline-none"
+                  className="w-16 rounded-md border border-[#E2E5DF] bg-white px-2 py-1 text-right font-mono text-sm font-bold tabular-nums text-[#111814] focus:border-[#14532D] focus:outline-none"
                 />
               </div>
             </div>
           </div>
         </section>
 
-        {/* 3 Cajas de Entrada de Proveedores */}
+        {/* 3 Quote Cards */}
         <section className="grid gap-5 lg:grid-cols-3">
           {quotes.map((quote) => (
             <QuoteInputCard
@@ -210,36 +275,35 @@ export default function Home() {
           ))}
         </section>
 
-        {/* Botón de Análisis Principal */}
+        {/* Compare CTA */}
         <div className="flex flex-col items-center justify-center gap-3">
           <button
             type="button"
             disabled={isLoading}
             onClick={handleCompare}
-            className="inline-flex w-full items-center justify-center gap-2.5 rounded-xl bg-emerald-700 px-8 py-3.5 text-sm font-bold text-white shadow-md transition-all hover:bg-emerald-800 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+            className="inline-flex w-full items-center justify-center gap-2.5 rounded-xl bg-[#14532D] px-8 py-3.5 text-sm font-bold text-white transition-colors hover:bg-[#0f3f22] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
           >
             {isLoading ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Auditando unidades, tasas implícitas y principios activos...
+                Normalizando con NVIDIA Nemotron Super VL...
               </>
             ) : (
               <>
-                <Sparkles className="h-4 w-4" />
-                Comparar y Normalizar Cotizaciones con IA
+                <Sparkles className="h-4 w-4" strokeWidth={1.75} />
+                Comparar y normalizar cotizaciones
               </>
             )}
           </button>
 
           {error && (
-            <div className="flex w-full max-w-2xl items-center gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800">
-              <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
+            <div className="flex w-full max-w-2xl items-center gap-2.5 rounded-xl border border-[#DC2626]/25 bg-[#DC2626]/5 px-4 py-3 text-xs font-medium text-[#DC2626]">
+              <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
               <span>{error}</span>
             </div>
           )}
         </div>
 
-        {/* Panel de Resultados */}
         {result && <ResultsDashboard result={result} />}
       </main>
     </div>
