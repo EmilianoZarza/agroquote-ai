@@ -1,10 +1,36 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
+import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  weight: ['600', '700'],
+  variable: '--font-plus-jakarta-sans',
+  display: 'swap',
+});
+
+const inter = Inter({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  variable: '--font-inter',
+  display: 'swap',
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  variable: '--font-jetbrains-mono',
+  display: 'swap',
+});
+
+export const viewport: Viewport = {
+  themeColor: '#14532D',
+};
+
 export const metadata: Metadata = {
-  title: 'AgroQuote AI | Comparador Inteligente de Licitaciones Agropecuarias',
+  title: 'AgroQuote AI | Comparador Inteligente de Compras Agro',
   description:
-    'Normalización de cotizaciones agropecuarias, detección de costos ocultos, tasas implícitas y generación de órdenes de compra con Gemini AI.',
+    'Normalización de cotizaciones agropecuarias (texto o foto), detección de costos ocultos, tasas implícitas y órdenes de compra por WhatsApp con NVIDIA Nemotron 3.5 Super VL.',
 };
 
 export default function RootLayout({
@@ -13,8 +39,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="es" className="h-full antialiased">
-      <body className="min-h-full bg-slate-50 text-slate-900 font-sans">
+    <html
+      lang="es-AR"
+      className={`h-full antialiased ${plusJakartaSans.variable} ${inter.variable} ${jetbrainsMono.variable}`}
+    >
+      <body className="min-h-full bg-[#F7F6F1] font-sans text-[#111814]">
         {children}
       </body>
     </html>
